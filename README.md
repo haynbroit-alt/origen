@@ -43,6 +43,6 @@ go vet ./...
 go build -o /tmp/origen ./cmd/origen
 ```
 
-`go test ./...` inclut un oracle de référence indépendant qui compare le moteur et `Verify` sur 1 200 manifestes générés avec une graine fixe. En cas d'échec, le test indique la graine, l'index et le manifeste à rejouer.
+`go test ./...` inclut un oracle de référence indépendant qui compare le moteur et `Verify` sur 1 200 manifestes générés avec une graine fixe. Lorsqu’un cas généré diverge de la recherche, le test indique la graine, l’index et le manifeste; les contrôles finaux précisent le statut ou l’opérateur qui n’aurait pas été couvert.
 
 Le format d’entrée, les opérateurs autorisés et les plafonds sont détaillés dans [`docs/MANIFEST.md`](docs/MANIFEST.md). La portée et les limites de confiance sont décrites dans [`docs/LIMITS.md`](docs/LIMITS.md).
