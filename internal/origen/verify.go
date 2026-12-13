@@ -46,7 +46,7 @@ func Verify(manifest Manifest, supplied SearchResult) (Verification, error) {
 		return Verification{}, fmt.Errorf("result does not match a fresh search")
 	}
 	return Verification{
-		Verified:       true,
+		Verified:       expected.Status != SearchIncomplete,
 		Status:         expected.Status,
 		Evaluated:      expected.Evaluated,
 		ManifestSHA256: expected.ManifestSHA256,

@@ -15,13 +15,13 @@ Le premier exemple trouve immédiatement `x=0, y=-2` contre l’affirmation « a
 go run ./cmd/origen check examples/nonnegative-doubling.json
 ```
 
-Le moteur renvoie le premier témoin selon l’ordre des variables et des valeurs du manifeste; il ne prétend pas le minimiser.
+Le moteur choisit le contre-exemple de plus petite somme des valeurs absolues. En cas d’égalité, il compare les valeurs lexicographiquement après tri des variables par nom. Ce minimum n’est certifié qu’après parcours complet du domaine; une recherche interrompue peut conserver un témoin candidat sans le certifier.
 
 ## Trois résultats possibles
 
-- `COUNTEREXAMPLE_FOUND` : une affectation déclarée rend l’affirmation fausse.
+- `COUNTEREXAMPLE_FOUND` : le domaine fini a été parcouru en entier et le contre-exemple minimal selon le critère ci-dessus a été trouvé.
 - `NO_COUNTEREXAMPLE_IN_DECLARED_SPACE` : toutes les combinaisons du domaine fini ont été évaluées.
-- `SEARCH_INCOMPLETE` : le budget a été atteint avant la fin du domaine.
+- `SEARCH_INCOMPLETE` : le budget a interrompu le parcours; un témoin partiel peut être présent, mais sa minimalité n’est pas certifiée.
 
 Même un balayage complet ne prouve rien hors du domaine énuméré. Le SHA-256 identifie le manifeste normalisé; il ne signe pas son auteur et ne certifie pas les valeurs choisies.
 

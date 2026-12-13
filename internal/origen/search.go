@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"sort"
 )
 
 const (
@@ -57,12 +58,30 @@ func Search(input Manifest) (SearchResult, error) {
 		SpaceSize:      total.String(),
 	}
 
-	assignment := make(map[string]int64, len(manifest.Variables))
+	// Canonicalize traversal so an input permutation does not change which
+	// assignments are visited before a bounded search stops.
+	searchVariables := make([]Variable, len(manifest.Variables))
+	for index, variable := range manifest.Variables {
+		searchVariables[index] = Variable{Name: variable.Name, Values: append([]int64(nil), variable.Values...)}
+		sort.Slice(searchVariables[index].Values, func(left, right int) bool {
+			return searchVariables[index].Values[left] < searchVariables[index].Values[right]
+		})
+	}
+	sort.Slice(searchVariables, func(left, right int) bool {
+		return searchVariables[left].Name < searchVariables[right].Name
+	})
+	variableNames := make([]string, len(searchVariables))
+	for index, variable := range searchVariables {
+		variableNames[index] = variable.Name
+	}
+
+	assignment := make(map[string]int64, len(searchVariables))
 	var witness map[string]int64
+	var witnessNorm *big.Int
 	var evaluated uint64
 	var visit func(int) (bool, error)
 	visit = func(index int) (bool, error) {
-		if index == len(manifest.Variables) {
+		if index == len(searchVariables) {
 			if evaluated >= manifest.Budget {
 				return false, nil
 			}
@@ -75,13 +94,21 @@ func Search(input Manifest) (SearchResult, error) {
 			}
 			evaluated++
 			if !observed.boolean {
-				witness = cloneAssignment(assignment)
-				return false, nil
+				candidateNorm := absoluteValueSum(assignment, variableNames)
+				comparison := 0
+				if witness != nil {
+					comparison = candidateNorm.Cmp(witnessNorm)
+				}
+				if witness == nil || comparison < 0 ||
+					(comparison == 0 && lexicographicallyLess(assignment, witness, variableNames)) {
+					witness = cloneAssignment(assignment)
+					witnessNorm = candidateNorm
+				}
 			}
 			return true, nil
 		}
 
-		variable := manifest.Variables[index]
+		variable := searchVariables[index]
 		for _, value := range variable.Values {
 			assignment[variable.Name] = value
 			continueSearch, err := visit(index + 1)
@@ -97,15 +124,39 @@ func Search(input Manifest) (SearchResult, error) {
 		return SearchResult{}, err
 	}
 	result.Evaluated = evaluated
-	if witness != nil {
+	complete := new(big.Int).SetUint64(evaluated).Cmp(total) == 0
+	if complete && witness != nil {
 		result.Status = CounterexampleFound
 		result.Witness = witness
-	} else if new(big.Int).SetUint64(evaluated).Cmp(total) == 0 {
+	} else if complete {
 		result.Status = NoCounterexample
 	} else {
 		result.Status = SearchIncomplete
+		if witness != nil {
+			result.Witness = witness
+		}
 	}
 	return result, nil
+}
+
+func absoluteValueSum(assignment map[string]int64, variableNames []string) *big.Int {
+	sum := new(big.Int)
+	var absolute big.Int
+	for _, name := range variableNames {
+		absolute.SetInt64(assignment[name])
+		absolute.Abs(&absolute)
+		sum.Add(sum, &absolute)
+	}
+	return sum
+}
+
+func lexicographicallyLess(left, right map[string]int64, variableNames []string) bool {
+	for _, name := range variableNames {
+		if left[name] != right[name] {
+			return left[name] < right[name]
+		}
+	}
+	return false
 }
 
 // ManifestDigest hashes the normalized, versioned manifest representation.

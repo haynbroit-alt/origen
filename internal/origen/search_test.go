@@ -47,7 +47,7 @@ func TestSearchFindsAndVerifiesCounterexample(t *testing.T) {
 	if result.Witness["x"] != 0 || result.Witness["y"] != -1 {
 		t.Fatalf("unexpected first witness: %#v", result.Witness)
 	}
-	if result.Evaluated != 1 || result.SpaceSize != "4" {
+	if result.Evaluated != 4 || result.SpaceSize != "4" {
 		t.Fatalf("unexpected work accounting: evaluated=%d space=%s", result.Evaluated, result.SpaceSize)
 	}
 	if result.EvidenceScope != EvidenceScope || len(result.ManifestSHA256) != 64 {
@@ -60,6 +60,106 @@ func TestSearchFindsAndVerifiesCounterexample(t *testing.T) {
 	result.Witness["y"] = 1
 	if _, err := Verify(manifest, result); err == nil {
 		t.Fatal("tampered witness was accepted")
+	}
+}
+
+func TestSearchChoosesMinimumIndependentOfInputOrder(t *testing.T) {
+	manifest := Manifest{
+		Version: 1,
+		Claim:   "x plus y is zero",
+		Variables: []Variable{
+			{Name: "x", Values: []int64{1, -1, 0}},
+			{Name: "y", Values: []int64{1, 0, -1}},
+		},
+		Assertion: Expr{Op: "eq", Args: []Expr{
+			{Op: "add", Args: []Expr{variable("x"), variable("y")}},
+			constant(0),
+		}},
+		Budget: 9,
+	}
+	permuted := Manifest{
+		Version: 1,
+		Claim:   manifest.Claim,
+		Variables: []Variable{
+			{Name: "y", Values: []int64{-1, 1, 0}},
+			{Name: "x", Values: []int64{0, 1, -1}},
+		},
+		Assertion: manifest.Assertion,
+		Budget:    manifest.Budget,
+	}
+
+	for name, input := range map[string]Manifest{"original": manifest, "permuted": permuted} {
+		t.Run(name, func(t *testing.T) {
+			result, err := Search(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Status != CounterexampleFound || result.Evaluated != 9 {
+				t.Fatalf("search did not complete: status=%q evaluated=%d", result.Status, result.Evaluated)
+			}
+			if result.Witness["x"] != -1 || result.Witness["y"] != 0 {
+				t.Fatalf("wrong minimum witness: %#v", result.Witness)
+			}
+			verification, err := Verify(input, result)
+			if err != nil || !verification.Verified {
+				t.Fatalf("complete result did not verify: verification=%#v err=%v", verification, err)
+			}
+		})
+	}
+}
+
+func TestBudgetCutKeepsCertificateFalse(t *testing.T) {
+	manifest := Manifest{
+		Version:   1,
+		Claim:     "x is non-negative",
+		Variables: []Variable{{Name: "x", Values: []int64{1, -1, -3, 0}}},
+		Assertion: Expr{Op: "gte", Args: []Expr{variable("x"), constant(0)}},
+		Budget:    1,
+	}
+	result, err := Search(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != SearchIncomplete || result.Evaluated != 1 || result.Witness["x"] != -3 {
+		t.Fatalf("budget-limited search mislabeled or lost its candidate: %#v", result)
+	}
+	verification, err := Verify(manifest, result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verification.Verified || verification.Status != SearchIncomplete {
+		t.Fatalf("incomplete replay was certified: %#v", verification)
+	}
+
+	manifest.Budget = 4
+	complete, err := Search(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if complete.Status != CounterexampleFound || complete.Witness["x"] != -1 {
+		t.Fatalf("complete search did not certify the minimum: %#v", complete)
+	}
+	verification, err = Verify(manifest, complete)
+	if err != nil || !verification.Verified {
+		t.Fatalf("complete replay did not verify: verification=%#v err=%v", verification, err)
+	}
+}
+
+func TestSearchMinInt64AbsoluteValueDoesNotOverflow(t *testing.T) {
+	minInt64 := int64(-1 << 63)
+	manifest := Manifest{
+		Version:   1,
+		Claim:     "x equals zero",
+		Variables: []Variable{{Name: "x", Values: []int64{minInt64, 1, -1, 0}}},
+		Assertion: Expr{Op: "eq", Args: []Expr{variable("x"), constant(0)}},
+		Budget:    4,
+	}
+	result, err := Search(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != CounterexampleFound || result.Witness["x"] != -1 {
+		t.Fatalf("MinInt64 corrupted absolute-value minimization: %#v", result)
 	}
 }
 
@@ -225,6 +325,42 @@ func TestDecodeResultIsStrict(t *testing.T) {
 	}
 	if _, err := DecodeResult(append(encoded[:len(encoded)-1], []byte(`,"unexpected":true}`)...)); err == nil {
 		t.Fatal("unknown result field was accepted")
+	}
+}
+
+func TestDecodeResultRoundTripsIncompleteWithWitness(t *testing.T) {
+	manifest := Manifest{
+		Version:   1,
+		Claim:     "x is non-negative",
+		Variables: []Variable{{Name: "x", Values: []int64{1, -1, -3, 0}}},
+		Assertion: Expr{Op: "gte", Args: []Expr{variable("x"), constant(0)}},
+		Budget:    1,
+	}
+	result, err := Search(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != SearchIncomplete || result.Witness["x"] != -3 {
+		t.Fatalf("expected incomplete result with partial witness, got %#v", result)
+	}
+
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := DecodeResult(encoded)
+	if err != nil {
+		t.Fatalf("incomplete result rejected: %v", err)
+	}
+	if decoded.Status != SearchIncomplete || decoded.Witness["x"] != -3 || decoded.Evaluated != 1 {
+		t.Fatalf("round-trip changed the incomplete witness: %#v", decoded)
+	}
+	reencoded, err := json.Marshal(decoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(reencoded) != string(encoded) {
+		t.Fatalf("round-trip changed JSON: before=%s after=%s", encoded, reencoded)
 	}
 }
 
