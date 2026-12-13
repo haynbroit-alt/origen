@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "claim": "Both candidate TTC amounts match 10000 centimes HT at a hypothetical 20% standard rate",
+  "variables": [
+    {"name": "ttc_cents", "values": [11999, 12000]}
+  ],
+  "assertion": {
+    "op": "eq",
+    "args": [
+      {
+        "op": "mul",
+        "args": [
+          {"op": "var", "name": "ttc_cents"},
+          {"op": "const", "value": 5}
+        ]
+      },
+      {"op": "const", "value": 60000}
+    ]
+  },
+  "budget": 2
+}

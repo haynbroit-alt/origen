@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "engine_version": "origen-finite-search/0.1.0",
+  "claim": "Both candidate TTC amounts match 10000 centimes HT at a hypothetical 20% standard rate",
+  "manifest_sha256": "59cc83a2041645c3e676d93c410319bdafd1a174552eb32f9116d45647ff1369",
+  "evidence_scope": "declared-finite-integer-grid-only",
+  "status": "COUNTEREXAMPLE_FOUND",
+  "evaluated": 2,
+  "space_size": "2",
+  "witness": {
+    "ttc_cents": 11999
+  }
+}
