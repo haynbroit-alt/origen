@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "claim": "At 165 cm, both sample adult weights have BMI below 30",
+  "variables": [
+    {"name": "height_cm", "values": [165]},
+    {"name": "weight_kg", "values": [81, 82]}
+  ],
+  "assertion": {
+    "op": "lt",
+    "args": [
+      {
+        "op": "mul",
+        "args": [
+          {"op": "var", "name": "weight_kg"},
+          {"op": "const", "value": 10000}
+        ]
+      },
+      {
+        "op": "mul",
+        "args": [
+          {"op": "const", "value": 30},
+          {"op": "var", "name": "height_cm"},
+          {"op": "var", "name": "height_cm"}
+        ]
+      }
+    ]
+  },
+  "budget": 2
+}

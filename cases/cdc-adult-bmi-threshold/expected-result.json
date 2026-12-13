@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "engine_version": "origen-finite-search/0.1.0",
+  "claim": "At 165 cm, both sample adult weights have BMI below 30",
+  "manifest_sha256": "c91668ca684ff0631e3d7ed7308a2001b03897996f2711b8c818fa848362755a",
+  "evidence_scope": "declared-finite-integer-grid-only",
+  "status": "COUNTEREXAMPLE_FOUND",
+  "evaluated": 2,
+  "space_size": "2",
+  "witness": {
+    "height_cm": 165,
+    "weight_kg": 82
+  }
+}
