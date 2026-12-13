@@ -257,6 +257,30 @@ func TestSearchUsesArbitraryPrecisionForSpaceSize(t *testing.T) {
 	}
 }
 
+func TestDecodeManifestSearchesInt64BoundsWithoutWraparound(t *testing.T) {
+	input := `{"version":1,"claim":"n squared is greater than n","variables":[{"name":"n","values":[-9223372036854775808,9223372036854775807]}],"assertion":{"op":"gt","args":[{"op":"mul","args":[{"op":"var","name":"n"},{"op":"var","name":"n"}]},{"op":"var","name":"n"}]},"budget":2}`
+	manifest, err := DecodeManifest([]byte(input))
+	if err != nil {
+		t.Fatalf("valid boundary manifest rejected: %v", err)
+	}
+
+	result, err := Search(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != NoCounterexample || result.Evaluated != 2 || result.SpaceSize != "2" {
+		t.Fatalf("unexpected exhaustive search result: status=%q evaluated=%d space_size=%q", result.Status, result.Evaluated, result.SpaceSize)
+	}
+	if len(result.Witness) != 0 {
+		t.Fatalf("all assertions passed but a witness was returned: %#v", result.Witness)
+	}
+
+	verification, err := Verify(manifest, result)
+	if err != nil || !verification.Verified {
+		t.Fatalf("valid exhaustive result did not verify: verification=%#v err=%v", verification, err)
+	}
+}
+
 func makeIntRange(length int) []int64 {
 	values := make([]int64, length)
 	for index := range values {
