@@ -163,6 +163,40 @@ func TestSearchMinInt64AbsoluteValueDoesNotOverflow(t *testing.T) {
 	}
 }
 
+func TestSearchMinimalityScoreExceedsUint64AcrossVariables(t *testing.T) {
+	minInt64 := int64(-1 << 63)
+	assignmentIs := func(x, y int64) Expr {
+		return Expr{Op: "and", Args: []Expr{
+			{Op: "eq", Args: []Expr{variable("x"), constant(x)}},
+			{Op: "eq", Args: []Expr{variable("y"), constant(y)}},
+		}}
+	}
+	manifest := Manifest{
+		Version: 1,
+		Claim:   "The assertion fails only at three assignments",
+		Variables: []Variable{
+			{Name: "x", Values: []int64{minInt64, -1, 0}},
+			{Name: "y", Values: []int64{minInt64, -1, 0}},
+		},
+		Assertion: Expr{Op: "not", Args: []Expr{{Op: "or", Args: []Expr{
+			assignmentIs(minInt64, minInt64),
+			assignmentIs(-1, 0),
+			assignmentIs(0, -1),
+		}}}},
+		Budget: 9,
+	}
+	result, err := Search(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != CounterexampleFound || result.Evaluated != 9 || result.SpaceSize != "9" {
+		t.Fatalf("search did not finish all nine assignments: status=%q evaluated=%d space=%s", result.Status, result.Evaluated, result.SpaceSize)
+	}
+	if result.Witness["x"] != -1 || result.Witness["y"] != 0 {
+		t.Fatalf("wrong minimal counterexample across scores beyond uint64: %#v", result.Witness)
+	}
+}
+
 func TestNoCounterexampleRequiresExhaustiveSearch(t *testing.T) {
 	manifest := simpleManifest(3)
 	result, err := Search(manifest)

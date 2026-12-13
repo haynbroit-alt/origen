@@ -148,9 +148,9 @@ func TestIndependentSeededOracleAgainstSearch(t *testing.T) {
 	}
 
 	for _, status := range []string{
-		string(origen.CounterexampleFound),
-		string(origen.NoCounterexample),
-		string(origen.SearchIncomplete),
+		"COUNTEREXAMPLE_FOUND",
+		"NO_COUNTEREXAMPLE_IN_DECLARED_SPACE",
+		"SEARCH_INCOMPLETE",
 	} {
 		if !seenStatuses[status] {
 			t.Fatalf("seed=%#x: generated cases did not exercise status %s", oracleSeed, status)
@@ -343,12 +343,12 @@ func runReferenceSearch(manifest referenceManifest) referenceResult {
 
 	if result.evaluated == result.space {
 		if result.witness == nil {
-			result.status = string(origen.NoCounterexample)
+			result.status = "NO_COUNTEREXAMPLE_IN_DECLARED_SPACE"
 		} else {
-			result.status = string(origen.CounterexampleFound)
+			result.status = "COUNTEREXAMPLE_FOUND"
 		}
 	} else {
-		result.status = string(origen.SearchIncomplete)
+		result.status = "SEARCH_INCOMPLETE"
 	}
 	return result
 }
