@@ -1,0 +1,46 @@
+# ORIGEN
+
+**ORIGEN parcourt un espace fini à la recherche d’un contre-exemple à une règle déclarative.** Il vérifie des invariants arithmétiques sur des domaines entiers explicites, puis permet de rejouer le résultat. C’est un moteur de recherche de cas réfutants — pas un agent qui planifie ou exécute des actions.
+
+## En 30 secondes
+
+```sh
+go run ./cmd/origen check examples/decreasing-addition.json > result.json
+go run ./cmd/origen verify examples/decreasing-addition.json result.json
+```
+
+Le premier exemple trouve immédiatement `x=0, y=-2` contre l’affirmation « ajouter y ne réduit jamais x ». Le second exemple balaie les cinq valeurs déclarées et ne trouve aucun contre-exemple dans ce petit domaine :
+
+```sh
+go run ./cmd/origen check examples/nonnegative-doubling.json
+```
+
+Le moteur renvoie le premier témoin selon l’ordre des variables et des valeurs du manifeste; il ne prétend pas le minimiser.
+
+## Trois résultats possibles
+
+- `COUNTEREXAMPLE_FOUND` : une affectation déclarée rend l’affirmation fausse.
+- `NO_COUNTEREXAMPLE_IN_DECLARED_SPACE` : toutes les combinaisons du domaine fini ont été évaluées.
+- `SEARCH_INCOMPLETE` : le budget a été atteint avant la fin du domaine.
+
+Même un balayage complet ne prouve rien hors du domaine énuméré. Le SHA-256 identifie le manifeste normalisé; il ne signe pas son auteur et ne certifie pas les valeurs choisies.
+
+## Une architecture volontairement étroite
+
+Le programme lit un manifeste JSON strict et n’accepte qu’un petit langage d’expressions arithmétiques et logiques intégré. Il énumère des affectations, utilise des entiers de précision arbitraire pour éviter les débordements de calcul et produit un résultat JSON. `verify` relance la recherche et compare le résultat entier.
+
+Le prototype ne charge pas de code utilisateur, n’appelle ni réseau ni modèle, n’ouvre aucun connecteur, ne réalise aucune action externe et ne manipule pas d’argent. Il n’essaie pas de choisir une mission : il aide à mettre à l’épreuve une règle précise sur un espace de cas que l’on peut inspecter.
+
+## Développer et tester
+
+Prérequis : Go 1.22 ou plus récent; aucune dépendance externe.
+
+```sh
+gofmt -w ./cmd ./internal
+go test ./...
+go test -race ./...
+go vet ./...
+go build -o /tmp/origen ./cmd/origen
+```
+
+Le format d’entrée, les opérateurs autorisés et les plafonds sont détaillés dans [`docs/MANIFEST.md`](docs/MANIFEST.md). La portée et les limites de confiance sont décrites dans [`docs/LIMITS.md`](docs/LIMITS.md).

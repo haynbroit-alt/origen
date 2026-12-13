@@ -1,0 +1,159 @@
+package origen
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math/big"
+)
+
+const (
+	EngineVersion = "origen-finite-search/0.1.0"
+	EvidenceScope = "declared-finite-integer-grid-only"
+)
+
+type Status string
+
+const (
+	CounterexampleFound Status = "COUNTEREXAMPLE_FOUND"
+	NoCounterexample    Status = "NO_COUNTEREXAMPLE_IN_DECLARED_SPACE"
+	SearchIncomplete    Status = "SEARCH_INCOMPLETE"
+)
+
+type SearchResult struct {
+	SchemaVersion  int              `json:"schema_version"`
+	EngineVersion  string           `json:"engine_version"`
+	Claim          string           `json:"claim"`
+	ManifestSHA256 string           `json:"manifest_sha256"`
+	EvidenceScope  string           `json:"evidence_scope"`
+	Status         Status           `json:"status"`
+	Evaluated      uint64           `json:"evaluated"`
+	SpaceSize      string           `json:"space_size"`
+	Witness        map[string]int64 `json:"witness,omitempty"`
+}
+
+func Search(input Manifest) (SearchResult, error) {
+	if err := ValidateManifest(input); err != nil {
+		return SearchResult{}, err
+	}
+	manifest := cloneManifest(input)
+	if err := ValidateManifest(manifest); err != nil {
+		return SearchResult{}, err
+	}
+
+	digest, err := ManifestDigest(manifest)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	total := SpaceSize(manifest)
+	result := SearchResult{
+		SchemaVersion:  1,
+		EngineVersion:  EngineVersion,
+		Claim:          manifest.Claim,
+		ManifestSHA256: digest,
+		EvidenceScope:  EvidenceScope,
+		Status:         SearchIncomplete,
+		SpaceSize:      total.String(),
+	}
+
+	assignment := make(map[string]int64, len(manifest.Variables))
+	var witness map[string]int64
+	var evaluated uint64
+	var visit func(int) (bool, error)
+	visit = func(index int) (bool, error) {
+		if index == len(manifest.Variables) {
+			if evaluated >= manifest.Budget {
+				return false, nil
+			}
+			observed, err := evaluate(manifest.Assertion, assignment)
+			if err != nil {
+				return false, err
+			}
+			if observed.kind != booleanKind {
+				return false, fmt.Errorf("validated assertion returned a non-boolean value")
+			}
+			evaluated++
+			if !observed.boolean {
+				witness = cloneAssignment(assignment)
+				return false, nil
+			}
+			return true, nil
+		}
+
+		variable := manifest.Variables[index]
+		for _, value := range variable.Values {
+			assignment[variable.Name] = value
+			continueSearch, err := visit(index + 1)
+			if err != nil || !continueSearch {
+				return false, err
+			}
+		}
+		delete(assignment, variable.Name)
+		return true, nil
+	}
+
+	if _, err := visit(0); err != nil {
+		return SearchResult{}, err
+	}
+	result.Evaluated = evaluated
+	if witness != nil {
+		result.Status = CounterexampleFound
+		result.Witness = witness
+	} else if new(big.Int).SetUint64(evaluated).Cmp(total) == 0 {
+		result.Status = NoCounterexample
+	} else {
+		result.Status = SearchIncomplete
+	}
+	return result, nil
+}
+
+// ManifestDigest hashes the normalized, versioned manifest representation.
+func ManifestDigest(manifest Manifest) (string, error) {
+	encoded, err := json.Marshal(manifest)
+	if err != nil {
+		return "", fmt.Errorf("encode manifest: %w", err)
+	}
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+func cloneManifest(manifest Manifest) Manifest {
+	cloned := Manifest{
+		Version:   manifest.Version,
+		Claim:     manifest.Claim,
+		Budget:    manifest.Budget,
+		Variables: make([]Variable, len(manifest.Variables)),
+		Assertion: cloneExpr(manifest.Assertion),
+	}
+	for index, variable := range manifest.Variables {
+		cloned.Variables[index] = Variable{
+			Name:   variable.Name,
+			Values: append([]int64(nil), variable.Values...),
+		}
+	}
+	return cloned
+}
+
+func cloneExpr(expression Expr) Expr {
+	cloned := Expr{Op: expression.Op, Name: expression.Name}
+	if expression.Value != nil {
+		value := *expression.Value
+		cloned.Value = &value
+	}
+	if expression.Args != nil {
+		cloned.Args = make([]Expr, len(expression.Args))
+		for index, argument := range expression.Args {
+			cloned.Args[index] = cloneExpr(argument)
+		}
+	}
+	return cloned
+}
+
+func cloneAssignment(assignment map[string]int64) map[string]int64 {
+	cloned := make(map[string]int64, len(assignment))
+	for name, value := range assignment {
+		cloned[name] = value
+	}
+	return cloned
+}

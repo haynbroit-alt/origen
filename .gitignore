@@ -1,0 +1,5 @@
+/origen
+/origen.exe
+*.test
+coverage.out
+result.json
