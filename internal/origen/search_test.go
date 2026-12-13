@@ -145,6 +145,61 @@ func TestBudgetCutKeepsCertificateFalse(t *testing.T) {
 	}
 }
 
+func TestBudgetCutTraversalIsCanonicalAcrossInputPermutations(t *testing.T) {
+	assertion := Expr{Op: "not", Args: []Expr{{Op: "and", Args: []Expr{
+		{Op: "eq", Args: []Expr{variable("x"), constant(0)}},
+		{Op: "eq", Args: []Expr{variable("y"), constant(0)}},
+	}}}}
+	original := Manifest{
+		Version: 1,
+		Claim:   "Only the origin falsifies the assertion",
+		Variables: []Variable{
+			{Name: "x", Values: []int64{0, 1}},
+			{Name: "y", Values: []int64{0, 1}},
+		},
+		Assertion: assertion,
+		Budget:    1,
+	}
+	permuted := Manifest{
+		Version: 1,
+		Claim:   original.Claim,
+		Variables: []Variable{
+			{Name: "y", Values: []int64{1, 0}},
+			{Name: "x", Values: []int64{1, 0}},
+		},
+		Assertion: assertion,
+		Budget:    original.Budget,
+	}
+
+	results := make([]SearchResult, 0, 2)
+	for _, manifest := range []Manifest{original, permuted} {
+		result, err := Search(manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Status != SearchIncomplete || result.Evaluated != 1 || result.SpaceSize != "4" {
+			t.Fatalf("unexpected partial search result: status=%q evaluated=%d space=%q", result.Status, result.Evaluated, result.SpaceSize)
+		}
+		if len(result.Witness) != 2 || result.Witness["x"] != 0 || result.Witness["y"] != 0 {
+			t.Fatalf("canonical first assignment was not retained as the partial witness: %#v", result.Witness)
+		}
+		verification, err := Verify(manifest, result)
+		if err != nil || verification.Verified || verification.Status != SearchIncomplete {
+			t.Fatalf("partial result was incorrectly certified: verification=%#v err=%v", verification, err)
+		}
+		results = append(results, result)
+	}
+
+	if results[0].Status != results[1].Status || results[0].Evaluated != results[1].Evaluated ||
+		results[0].SpaceSize != results[1].SpaceSize || results[0].Witness["x"] != results[1].Witness["x"] ||
+		results[0].Witness["y"] != results[1].Witness["y"] {
+		t.Fatalf("input permutations changed the partial search result: first=%#v second=%#v", results[0], results[1])
+	}
+	if results[0].ManifestSHA256 == results[1].ManifestSHA256 {
+		t.Fatal("manifest permutation did not change the manifest digest")
+	}
+}
+
 func TestSearchMinInt64AbsoluteValueDoesNotOverflow(t *testing.T) {
 	minInt64 := int64(-1 << 63)
 	manifest := Manifest{

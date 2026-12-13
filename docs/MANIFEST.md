@@ -32,7 +32,9 @@ Les comparaisons produisent des booléens; l’assertion racine doit en produire
 
 ## Ordre et limites
 
-Les combinaisons sont visitées en profondeur selon l’ordre des variables puis l’ordre des valeurs donné dans chaque liste. Le premier contre-exemple trouvé est le premier selon cet ordre. Les domaines ne sont ni réordonnés ni dédupliqués silencieusement.
+Les combinaisons sont visitées en profondeur dans un ordre canonique : variables triées par nom, puis valeurs de chaque variable triées par ordre croissant. Le parcours ne dépend donc pas de l’ordre des variables ou des valeurs dans le manifeste. Après parcours complet, le moteur retient le contre-exemple qui minimise d’abord la somme des valeurs absolues, puis l’ordre lexicographique des valeurs selon les noms de variables triés. Si le budget interrompt la recherche, seul un préfixe de cet ordre canonique a été évalué et un éventuel témoin partiel n’est pas certifié.
+
+Le tri sert uniquement à l’énumération : les listes du manifeste restent dans leur ordre déclaré, qui est conservé dans le manifeste normalisé et lié à son empreinte SHA-256.
 
 Plafonds de cette version : manifeste de 1 Mio maximum, 32 variables, 128 valeurs par variable, 256 nœuds d’expression, profondeur 32 et budget entre 1 et 1 000 000 d’évaluations. Les multiplications et la taille exacte du produit cartésien utilisent des entiers arbitraires; le budget empêche de parcourir indéfiniment un domaine gigantesque.
 
