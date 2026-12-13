@@ -6,6 +6,9 @@ import (
 )
 
 func decodeExactObject(data []byte, allowed map[string]struct{}, target any) error {
+	if err := rejectDuplicateJSONKeys(data); err != nil {
+		return err
+	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
