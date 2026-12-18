@@ -52,6 +52,9 @@ func DecodeManifest(data []byte) (Manifest, error) {
 }
 
 func decodeStrict(data []byte, target any) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return fmt.Errorf("expected a JSON object, not null")
+	}
 	if err := rejectDuplicateJSONKeys(data); err != nil {
 		return fmt.Errorf("invalid JSON structure: %w", err)
 	}

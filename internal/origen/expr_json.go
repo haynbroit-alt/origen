@@ -46,6 +46,9 @@ func (expression *Expr) UnmarshalJSON(data []byte) error {
 		if isJSONNull(raw) {
 			return fmt.Errorf("expression value cannot be null")
 		}
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			return fmt.Errorf("const value must be an integer, not null")
+		}
 		var value int64
 		if err := json.Unmarshal(raw, &value); err != nil {
 			return fmt.Errorf("expression value must be a signed 64-bit integer: %w", err)

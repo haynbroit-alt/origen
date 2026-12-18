@@ -1,6 +1,10 @@
 package origen
 
-import "encoding/json"
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+)
 
 func (manifest *Manifest) UnmarshalJSON(data []byte) error {
 	type plain Manifest
@@ -25,6 +29,17 @@ func (variable *Variable) UnmarshalJSON(data []byte) error {
 	allowed := map[string]struct{}{
 		"name":   {},
 		"values": {},
+	}
+	var rawObj struct {
+		Values []json.RawMessage `json:"values"`
+	}
+	if err := decodeExactObject(data, allowed, &rawObj); err != nil {
+		return err
+	}
+	for i, rv := range rawObj.Values {
+		if bytes.Equal(bytes.TrimSpace(rv), []byte("null")) {
+			return fmt.Errorf("variable value %d must be an integer, not null", i)
+		}
 	}
 	if err := decodeExactObject(data, allowed, &decoded); err != nil {
 		return err
